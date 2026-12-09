@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediBridge AI — Medicine Inventory &amp; Shortage Coordination</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v20M2 12h20" stroke-linecap="round"/>
+            <rect x="4" y="4" width="16" height="16" rx="4" opacity="0.25"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">MediBridge AI</div>
+          <div class="brand-sub">Hospital Supply Network</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Main Navigation">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="inventory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg>
+          <span>Medicine Inventory</span>
+        </button>
+        <button class="nav-item" data-view="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <span>Medicine Search</span>
+        </button>
+        <button class="nav-item" data-view="alerts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Shortage Alerts</span>
+          <span class="nav-badge" id="nav-alert-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="transfers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Transfer Requests</span>
+          <span class="nav-badge blue" id="nav-transfer-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="forecast">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Smart Forecasting</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <span class="dot"></span>
+          <span>Local SQLite Connected</span>
+        </div>
+        <p class="sidebar-note">Fictional hospital &amp; medicine data for MVP demonstration. No real patient data.</p>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menu-toggle" aria-label="Toggle Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 class="page-title" id="page-title">Network Dashboard</h1>
+            <p class="page-subtitle" id="page-subtitle">Real-time overview of regional medicine availability and coordination</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-outline" id="btn-quick-search">Search Medicine</button>
+          <button class="btn btn-primary" id="btn-quick-transfer">+ Request Transfer</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Toast Notification -->
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view active">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-icon blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7Z"/><path d="m8.5 8.5 7 7"/></svg>
+              </div>
+              <div>
+                <div class="kpi-label">Total Medicines</div>
+                <div class="kpi-value" id="kpi-total-medicines">--</div>
+                <div class="kpi-sub" id="kpi-total-rows">Tracked across network</div>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-icon green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
+              </div>
+              <div>
+                <div class="kpi-label">Connected Hospitals</div>
+                <div class="kpi-value" id="kpi-hospitals">--</div>
+                <div class="kpi-sub">Active regional facilities</div>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-icon amber">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </div>
+              <div>
+                <div class="kpi-label">Low-Stock Medicines</div>
+                <div class="kpi-value" id="kpi-low-stock">--</div>
+                <div class="kpi-sub">Below minimum threshold</div>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-icon blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              </div>
+              <div>
+                <div class="kpi-label">Pending Requests</div>
+                <div class="kpi-value" id="kpi-pending">--</div>
+                <div class="kpi-sub">Awaiting approval</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2>Hospital Stock Health Overview</h2>
+                <span class="legend">
+                  <span class="legend-item"><i class="swatch green"></i>Healthy</span>
+                  <span class="legend-item"><i class="swatch red"></i>Low Stock</span>
+                </span>
+              </div>
+              <div id="dashboard-chart" class="chart-container"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Urgent Shortage Alerts</h2>
+                <button class="btn-link" data-goto="alerts">View all</button>
+              </div>
+              <div id="dashboard-alerts-list" class="stack-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Recent Inter-Hospital Transfers</h2>
+              <button class="btn-link" data-goto="transfers">Manage transfers</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Quantity</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-transfers-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: MEDICINE INVENTORY -->
+        <section id="view-inventory" class="view">
+          <div class="card">
+            <div class="toolbar">
+              <div class="filters">
+                <input type="text" id="inv-search" class="input" placeholder="Filter by medicine or category..." />
+                <select id="inv-hospital-filter" class="input">
+                  <option value="">All Hospitals</option>
+                </select>
+                <select id="inv-status-filter" class="input">
+                  <option value="all">All Statuses</option>
+                  <option value="low">Low / Critical</option>
+                  <option value="in stock">In Stock</option>
+                  <option value="expiring soon">Expiring Soon</option>
+                </select>
+              </div>
+              <button class="btn btn-success" id="btn-add-medicine">+ Add Medicine</button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Hospital</th>
+                    <th>Quantity</th>
+                    <th>Min Threshold</th>
+                    <th>Expiry Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: MEDICINE SEARCH -->
+        <section id="view-search" class="view">
+          <div class="card search-hero">
+            <h2>Cross-Hospital Medicine Availability Search</h2>
+            <p class="muted">Find which participating hospital has surplus stock and initiate a transfer immediately.</p>
+            <div class="search-bar-row">
+              <input type="text" id="global-med-search" class="input input-lg" placeholder="Search medicine name (e.g., Amoxicillin, Insulin, Epinephrine)..." />
+              <button class="btn btn-primary" id="btn-run-search">Search Network</button>
+            </div>
+            <div class="quick-chips">
+              <span>Quick search:</span>
+              <button class="chip" data-q="Amoxicillin">Amoxicillin</button>
+              <button class="chip" data-q="Insulin">Insulin Glargine</button>
+              <button class="chip" data-q="Epinephrine">Epinephrine</button>
+              <button class="chip" data-q="Paracetamol">Paracetamol IV</button>
+              <button class="chip" data-q="Ceftriaxone">Ceftriaxone</button>
+            </div>
+          </div>
+
+          <div id="search-results-container" class="search-results-grid"></div>
+        </section>
+
+        <!-- VIEW 4: SHORTAGE ALERTS -->
+        <section id="view-alerts" class="view">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Active Shortage &amp; Expiry Alerts</h2>
+                <p class="muted">Medicines below minimum threshold with automated nearby donor matching.</p>
+              </div>
+            </div>
+            <div id="alerts-list" class="alerts-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: TRANSFER REQUESTS -->
+        <section id="view-transfers" class="view">
+          <div class="card">
+            <div class="toolbar">
+              <div class="tab-pills" id="transfer-tabs">
+                <button class="pill active" data-status="all">All</button>
+                <button class="pill" data-status="pending">Pending</button>
+                <button class="pill" data-status="approved">Approved</button>
+                <button class="pill" data-status="rejected">Rejected</button>
+              </div>
+              <button class="btn btn-primary" id="btn-new-transfer">+ New Transfer Request</button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Medicine</th>
+                    <th>From (Donor)</th>
+                    <th>To (Recipient)</th>
+                    <th>Qty</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="transfers-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: SMART FORECASTING -->
+        <section id="view-forecast" class="view">
+          <div class="info-banner">
+            <strong>Transparent Rule-Based Forecasting:</strong>
+            Predictions use a weighted moving average (60% recent 7-day usage, 40% 14-day usage) adjusted by the 7-day trend slope. No external AI API or black-box model is used.
+          </div>
+
+          <div class="forecast-layout">
+            <div class="card">
+              <div class="card-header">
+                <h2>Select Medicine &amp; Hospital</h2>
+              </div>
+              <div class="form-group">
+                <label for="forecast-select">Tracked Inventory Item</label>
+                <select id="forecast-select" class="input"></select>
+              </div>
+
+              <div id="forecast-metrics" class="forecast-metrics"></div>
+
+              <div class="explanation-box" id="forecast-explanation"></div>
+
+              <form id="log-usage-form" class="inline-form">
+                <div>
+                  <label for="log-units">Log Today's Consumption (live test)</label>
+                  <input type="number" id="log-units" class="input" min="1" max="500" placeholder="Units used today" required />
+                </div>
+                <button type="submit" class="btn btn-success">Record Usage</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>14-Day Consumption &amp; Projected Rate</h2>
+                <span class="legend">
+                  <span class="legend-item"><i class="swatch blue"></i>Daily Usage</span>
+                  <span class="legend-item"><i class="swatch green"></i>Projected Rate</span>
+                </span>
+              </div>
+              <div id="forecast-chart" class="chart-container tall"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Network-Wide Stockout Risk Ranking</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Hospital</th>
+                    <th>Current Stock</th>
+                    <th>Projected / Day</th>
+                    <th>7-Day Need</th>
+                    <th>Days Until Stockout</th>
+                    <th>Risk</th>
+                    <th>Recommended Reorder</th>
+                  </tr>
+                </thead>
+                <tbody id="forecast-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT MEDICINE -->
+  <div id="modal-medicine" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-med-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-med-title">Add Medicine</h3>
+        <button class="modal-close" data-close-modal="modal-medicine">&times;</button>
+      </div>
+      <form id="medicine-form">
+        <input type="hidden" id="med-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="med-name">Medicine Name *</label>
+            <input type="text" id="med-name" class="input" required minlength="2" placeholder="e.g., Azithromycin 250mg" />
+          </div>
+          <div class="form-group">
+            <label for="med-hospital">Hospital *</label>
+            <select id="med-hospital" class="input" required></select>
+          </div>
+          <div class="form-group">
+            <label for="med-category">Category *</label>
+            <input type="text" id="med-category" class="input" required placeholder="e.g., Antibiotic" />
+          </div>
+          <div class="form-group">
+            <label for="med-unit">Unit *</label>
+            <input type="text" id="med-unit" class="input" required placeholder="e.g., capsules, vials" />
+          </div>
+          <div class="form-group">
+            <label for="med-qty">Current Quantity *</label>
+            <input type="number" id="med-qty" class="input" required min="0" />
+          </div>
+          <div class="form-group">
+            <label for="med-threshold">Minimum Threshold *</label>
+            <input type="number" id="med-threshold" class="input" required min="0" />
+          </div>
+          <div class="form-group full">
+            <label for="med-expiry">Expiry Date *</label>
+            <input type="date" id="med-expiry" class="input" required />
+          </div>
+        </div>
+        <div class="form-error hidden" id="med-form-error"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-medicine">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="med-submit-btn">Save Medicine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE TRANSFER REQUEST -->
+  <div id="modal-transfer" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-transfer-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-transfer-title">Request Medicine Transfer</h3>
+        <button class="modal-close" data-close-modal="modal-transfer">&times;</button>
+      </div>
+      <form id="transfer-form">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="tr-medicine">Medicine Name *</label>
+            <input type="text" id="tr-medicine" class="input" list="medicine-suggestions" required placeholder="Select or type medicine name" />
+            <datalist id="medicine-suggestions"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="tr-from">From Hospital (Donor) *</label>
+            <select id="tr-from" class="input" required></select>
+          </div>
+          <div class="form-group">
+            <label for="tr-to">To Hospital (Recipient) *</label>
+            <select id="tr-to" class="input" required></select>
+          </div>
+          <div class="form-group">
+            <label for="tr-qty">Quantity *</label>
+            <input type="number" id="tr-qty" class="input" required min="1" />
+          </div>
+          <div class="form-group">
+            <label for="tr-urgency">Urgency</label>
+            <select id="tr-urgency" class="input">
+              <option value="normal">Normal</option>
+              <option value="urgent">Urgent</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="tr-notes">Reason / Notes</label>
+            <textarea id="tr-notes" class="input" rows="2" placeholder="Optional clinical or logistics note"></textarea>
+          </div>
+        </div>
+        <div class="form-error hidden" id="tr-form-error"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-transfer">Cancel</button>
+          <button type="submit" class="btn btn-primary">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
