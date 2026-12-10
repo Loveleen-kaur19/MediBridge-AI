@@ -1,6 +1,7 @@
 """End-to-end API workflow tests for MediBridge AI."""
 
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -10,14 +11,20 @@ from http.server import ThreadingHTTPServer
 import db
 from app import MediBridgeHandler
 
+TEST_ADMIN_TOKEN = "test-only-medi-bridge-token"
 
-def request_json(base_url: str, method: str, path: str, body: dict | None = None):
+
+def request_json(base_url: str, method: str, path: str, body: dict | None = None, authorized: bool = True):
     data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    if authorized:
+        headers["Authorization"] = f"Bearer {TEST_ADMIN_TOKEN}"
+
     req = urllib.request.Request(
         f"{base_url}{path}",
         data=data,
         method=method,
-        headers={"Content-Type": "application/json"} if data else {},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req) as resp:
@@ -34,6 +41,8 @@ def run_tests():
     db.DB_PATH = test_db
     db.init_db()
 
+    previous_admin_token = os.environ.get("ADMIN_API_TOKEN")
+    os.environ["ADMIN_API_TOKEN"] = TEST_ADMIN_TOKEN
     server = ThreadingHTTPServer(("127.0.0.1", 0), MediBridgeHandler)
     port = server.server_address[1]
     base_url = f"http://127.0.0.1:{port}"
@@ -41,6 +50,16 @@ def run_tests():
     t.start()
 
     try:
+        # Security: public reads work, but unauthenticated writes are rejected.
+        st, _ = request_json(base_url, "GET", "/api/dashboard", authorized=False)
+        assert st == 200
+        st, _ = request_json(
+            base_url, "POST", "/api/inventory",
+            {"hospital_id": 1, "medicine_name": "Test Medicine"},
+            authorized=False,
+        )
+        assert st == 401, f"Expected 401 for unauthenticated write, got {st}"
+
         # 1. Dashboard KPIs
         st, dash = request_json(base_url, "GET", "/api/dashboard")
         assert st == 200, dash
@@ -159,6 +178,10 @@ def run_tests():
         server.server_close()
         if test_db.exists():
             test_db.unlink()
+        if previous_admin_token is None:
+            os.environ.pop("ADMIN_API_TOKEN", None)
+        else:
+            os.environ["ADMIN_API_TOKEN"] = previous_admin_token
 
 
 if __name__ == "__main__":

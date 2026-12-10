@@ -21,11 +21,32 @@ const VIEW_META = {
 
 // ---- Helpers ----
 
+let adminToken = null;
+
 async function api(url, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    if (!adminToken) {
+      adminToken = window.prompt("Enter the MediBridge admin token:");
+    }
+
+    if (!adminToken) {
+      throw new Error("Admin token is required to make changes.");
+    }
+
+    headers.Authorization = `Bearer ${adminToken}`;
+  }
+
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers,
   });
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);

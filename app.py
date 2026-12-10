@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import hmac
 from datetime import date, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -69,6 +70,31 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         # Keep terminal logs concise and readable
         print(f"[{datetime.now().strftime('%H:%M:%S')}] {args[0]} {args[1]}")
+    def _require_admin(self) -> bool:
+        expected_token = os.environ.get("ADMIN_API_TOKEN", "")
+
+        if not expected_token:
+            self._send_error(
+                "Admin access is not configured.",
+                HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+            return False
+
+        authorization = self.headers.get("Authorization", "")
+        scheme, separator, provided_token = authorization.partition(" ")
+
+        if (
+            not separator
+            or scheme.lower() != "bearer"
+            or not hmac.compare_digest(provided_token.strip(), expected_token)
+        ):
+            self._send_error(
+                "Valid admin authorization is required.",
+                HTTPStatus.UNAUTHORIZED,
+            )
+            return False
+
+        return True
 
     def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -76,6 +102,9 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.end_headers()
         self.wfile.write(body)
 
@@ -105,7 +134,7 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
     def _serve_static(self, rel_path: str) -> None:
         clean = rel_path.lstrip("/") or "index.html"
         target = (STATIC_DIR / clean).resolve()
-        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
+        if not target.is_relative_to(STATIC_DIR.resolve()) or not target.is_file():
             self._send_error("File not found.", HTTPStatus.NOT_FOUND)
             return
         mime = MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")
@@ -113,6 +142,9 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.end_headers()
         self.wfile.write(content)
 
@@ -147,16 +179,28 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
-        if path == "/api/inventory":
-            return self._handle_create_inventory()
-        if path == "/api/transfers":
-            return self._handle_create_transfer()
-        if path == "/api/forecast/log":
-            return self._handle_log_consumption()
-        self._send_error("Endpoint not found.", HTTPStatus.NOT_FOUND)
 
+        if path == "/api/inventory":
+            if not self._require_admin():
+                return
+            return self._handle_create_inventory()
+
+        if path == "/api/transfers":
+            if not self._require_admin():
+                return
+            return self._handle_create_transfer()
+
+        if path == "/api/forecast/log":
+            if not self._require_admin():
+                return
+            return self._handle_log_consumption()
+
+        self._send_error("Endpoint not found.", HTTPStatus.NOT_FOUND)
     def do_PUT(self) -> None:
         path = urlparse(self.path).path
+
+        if not self._require_admin():
+            return
         m = re.match(r"^/api/inventory/(\d+)$", path)
         if m:
             return self._handle_update_inventory(int(m.group(1)))
@@ -164,6 +208,9 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         path = urlparse(self.path).path
+
+        if not self._require_admin():
+            return
         m_stock = re.match(r"^/api/inventory/(\d+)/stock$", path)
         if m_stock:
             return self._handle_patch_stock(int(m_stock.group(1)))
@@ -174,6 +221,9 @@ class MediBridgeHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
+
+        if not self._require_admin():
+            return
         m = re.match(r"^/api/inventory/(\d+)$", path)
         if m:
             return self._handle_delete_inventory(int(m.group(1)))
